@@ -1,0 +1,35 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "description": "Leave empty for manual use. IMAP extracts tracking numbers locally. 17TRACK imports all returned packages without uploading numbers. Disabling a source does not erase stored records.",
+        "data": {
+          "imap_id": "IMAP account",
+          "senders": "Allowed senders (comma-separated addresses)",
+          "track_id": "17TRACK account"
+        }
+      }
+    },
+    "error": {
+      "senders": "Set both IMAP account and full sender addresses."
+    },
+    "abort": {
+      "already_configured": "Already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "description": "Leave empty for manual use. IMAP extracts tracking numbers locally. 17TRACK imports all returned packages without uploading numbers. Disabling a source does not erase stored records.",
+        "data": {
+          "imap_id": "IMAP account",
+          "senders": "Allowed senders (comma-separated addresses)",
+          "track_id": "17TRACK account"
+        }
+      }
+    },
+    "error": {
+      "senders": "Set both IMAP account and full sender addresses."
+    }
+  }
+}
