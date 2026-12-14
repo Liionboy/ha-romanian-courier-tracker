@@ -62,8 +62,13 @@ def public(rows, current):
         direct = row.get('direct')
         live = number in current
         status = current.get(number, 'unknown') if direct else row.get('mail', 'unknown')
+        if row.get('web'):
+            status = row.get('status', 'unknown')
         origin = 'dpd' if live else ('imap' if not direct and row.get('mail') else 'none')
-        items.append({'carrier': row['carrier'], 'ending': number[-4:], 'status': status,
+        if row.get('web'):
+            origin = row['carrier'] if not row.get('error') else 'none'
+        items.append({'name': row.get('name'), 'error':row.get('error'), 'checked':row.get('checked'),
+                      'history':row.get('history', []), 'carrier': row['carrier'], 'ending': number[-4:], 'status': status,
                       'status_source': origin, 'direct': bool(direct), 'source':row['source']})
     return items
 

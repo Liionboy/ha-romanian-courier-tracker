@@ -39,6 +39,52 @@ async def test(path):
     await call('remove_package', awb=data['awb'])
     assert total().state == '0'
     from unittest.mock import patch
+    import json
+    import time
+    from homeassistant.exceptions import HomeAssistantError
+    requests = []
+    clock = [int(time.time())]
+    class WebPage:
+        def __init__(self, value, status=200):
+            self.status = status
+            self.value = value.encode() if isinstance(value,str) else json.dumps(value).encode()
+            self.content = self
+        async def __aenter__(self):return self
+        async def __aexit__(self, *exc):pass
+        async def iter_chunked(self, size):yield self.value
+    class WebSession:
+        def get(self, url, *, params, allow_redirects):
+            assert not allow_redirects
+            requests.append(url)
+            if url == 'https://www.cargus.ro/en/personal/track-your-parcel/':
+                assert params == {'tracking_number':'00123456'}
+                return WebPage('<div class="trk-title">AWB: 00123456</div><div class="trk-status-container">Delivered</div>')
+            assert url == 'https://gls-group.com/app/service/open/rest/RO/ro/rstt029'
+            assert params['match'] == '00123457' and params['caller'] == 'witt002'
+            return WebPage({'tuStatus':[{'tuNo':'00123457','progressBar':{'statusBar':[{'status':'DELIVERED','imageStatus':'CURRENT'}]}}]})
+        def post(self, url, *, data, allow_redirects):
+            assert url == 'https://www.fancourier.ro/limit-tracking.php' and not allow_redirects
+            assert data.is_multipart
+            assert {field[0]['name']:field[2] for field in data._fields} == {'action':'get_awb','lang':'ro-RO','awb':'00123458'}
+            requests.append(url)
+            return WebPage({'awbNumber':'00123458','events':[{'id':'S1' if requests.count(url)==1 else 'S2'}]})
+    pkg = 'custom_components.romanian_courier_tracker.'
+    with patch(pkg+'async_get_clientsession',return_value=WebSession()), patch(pkg+'time',side_effect=lambda:clock[0]):
+        for idx,carrier in enumerate(['Cargus','GLS','FAN Courier']):
+            await call('track_package',carrier=carrier,awb='0012345'+str(6+idx),name='Local only')
+        assert len(requests)==3 and hass.states.get('sensor.courier_delivered').state=='2'
+        assert hass.states.get('sensor.courier_out_for_delivery').state=='1'
+        await call('refresh')
+        assert len(requests)==3
+        clock[0]+=1800
+        await call('refresh')
+        assert len(requests)==4 and hass.states.get('sensor.courier_delivered').state=='3'
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+        assert len(requests)==4 and hass.states.get('sensor.courier_delivered').state=='3'
+        parcels = total().attributes['packages']
+        assert len(parcels[-1]['history']) == 2 and '00123458' not in str(parcels)
+        for i in [6,7,8]:await call('remove_package',awb='0012345'+str(i))
     calls = []
     payload = {'parcels':[{'parcelId':'00223344','operations':[{'operationCode':12}]}]}
     class Response:

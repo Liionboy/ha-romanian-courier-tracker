@@ -50,7 +50,7 @@
     }
   },
   "refresh": {
-    "name": "Refresh direct DPD tracking",
+    "name": "Refresh tracked parcels",
     "fields": {}
   },
   "track_dpd": {
@@ -60,6 +60,38 @@
       "awb": {
         "name": "AWB",
         "required": true,
+        "selector": {
+          "text": {}
+        }
+      }
+    }
+  },
+  "track_package": {
+    "name": "Track without account",
+    "description": "Send only this AWB directly to the chosen courier every 30 minutes until delivery or removal. Experimental.",
+    "fields": {
+      "awb": {
+        "name": "AWB",
+        "required": true,
+        "selector": {
+          "text": {}
+        }
+      },
+      "carrier": {
+        "name": "Courier",
+        "required": true,
+        "selector": {
+          "select": {
+            "options": [
+              "Cargus",
+              "FAN Courier",
+              "GLS"
+            ]
+          }
+        }
+      },
+      "name": {
+        "name": "Local label (not sent)",
         "selector": {
           "text": {}
         }
