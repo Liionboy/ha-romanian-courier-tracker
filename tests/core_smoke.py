@@ -23,8 +23,8 @@ async def test(path):
     entry = result['result']
     await hass.async_block_till_done()
     assert entry.state.value == 'loaded', entry.state
-    async def call(name, **kwargs):
-        await hass.services.async_call(DOMAIN, name, kwargs, blocking=True)
+    async def call(service_name, **kwargs):
+        await hass.services.async_call(DOMAIN, service_name, kwargs, blocking=True)
         await hass.async_block_till_done()
     def total():
         return hass.states.get('sensor.courier_total')
