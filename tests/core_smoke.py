@@ -38,6 +38,43 @@ async def test(path):
     assert total().state == '1'
     await call('remove_package', awb=data['awb'])
     assert total().state == '0'
+    sent = []
+    packages = []
+
+    async def get_packages(call):
+        assert call.data['config_entry_id'] == 'demo'
+        return {'packages': packages.copy()}
+
+    async def add_package(call):
+        sent.append(dict(call.data))
+
+    hass.services.async_register('seventeentrack', 'get_packages', get_packages,
+                                 supports_response=core.SupportsResponse.ONLY)
+    hass.services.async_register('seventeentrack', 'add_package', add_package)
+    hass.config_entries.async_update_entry(entry, options={
+        'track_id': 'demo', 'imap_id':'mail', 'senders':'shop@example.org'})
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    hass.bus.async_fire('imap_content', {'entry_id':'mail', 'sender':'shop@example.org',
+        'subject':'SAMEDAY AWB: 00123456789', 'text':'Status: În curs de livrare'})
+    await hass.async_block_till_done()
+    assert not sent and total().attributes['packages'][0]['status'] == 'out_for_delivery'
+    await call('track_package', **data)
+    assert sent == [{'config_entry_id':'demo','package_tracking_number':data['awb'],
+                     'package_friendly_name':'SAMEDAY'}]
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    from homeassistant.exceptions import HomeAssistantError
+    try:
+        await call('track_package', **data)
+    except HomeAssistantError as err:
+        assert 'not confirmed' in str(err)
+    else:
+        raise AssertionError('Repeated unconfirmed transmission not blocked')
+    packages.append({'tracking_number':data['awb'], 'status':'Delivered'})
+    await call('refresh')
+    await call('track_package', **data)
+    assert len(sent) == 1 and hass.states.get('sensor.courier_delivered').state == '1'
     await hass.config_entries.async_remove(entry.entry_id)
     assert not hass.services.has_service(DOMAIN, 'add_package')
     await hass.async_stop()

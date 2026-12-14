@@ -2,7 +2,7 @@
   "config": {
     "step": {
       "user": {
-        "description": "Lasă câmpurile libere pentru utilizare manuală. IMAP extrage local AWB-uri. 17TRACK importă toate coletele returnate de cont, fără a încărca AWB-uri. Dezactivarea oprește importul, nu șterge datele existente.",
+        "description": "Opțional: IMAP citește AWB și statusuri explicite. 17TRACK importă toate coletele. Numai acțiunea track_package trimite numărul și numele curierului. Dezactivarea nu șterge datele.",
         "data": {
           "imap_id": "Cont IMAP",
           "senders": "Expeditori acceptați (adrese separate prin virgulă)",
@@ -20,7 +20,7 @@
   "options": {
     "step": {
       "init": {
-        "description": "Lasă câmpurile libere pentru utilizare manuală. IMAP extrage local AWB-uri. 17TRACK importă toate coletele returnate de cont, fără a încărca AWB-uri. Dezactivarea oprește importul, nu șterge datele existente.",
+        "description": "Opțional: IMAP citește AWB și statusuri explicite. 17TRACK importă toate coletele. Numai acțiunea track_package trimite numărul și numele curierului. Dezactivarea nu șterge datele.",
         "data": {
           "imap_id": "Cont IMAP",
           "senders": "Expeditori acceptați (adrese separate prin virgulă)",

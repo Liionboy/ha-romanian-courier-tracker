@@ -62,7 +62,7 @@ class TestRegistry(unittest.TestCase):
         rows = merge(self.rows, {'packages': [self.p]})
         put(rows, *self.parse(), 'imap')
         self.assertEqual(len(rows), 1)
-        self.assertEqual(public(rows, True)[0], dict(carrier='SAMEDAY', ending='6789', source='manual', status='in_transit'))
+        self.assertEqual(public(rows, True)[0], dict(carrier='SAMEDAY', ending='6789', pending=False, source='manual', status='in_transit', status_source='17track'))
 
     def test_failure(self):
         rows = merge(self.rows, {'packages': [self.p]})
@@ -90,3 +90,24 @@ class TestRegistry(unittest.TestCase):
             json.loads(path.read_text())
         services = json.loads((ROOT/'services.yaml').read_text())
         self.assertEqual(services['add_package']['fields']['carrier']['selector']['select']['options'], list(CARRIERS))
+
+    def test_mail_status(self):
+        from model import mail_status
+        for text, expected in [('Status: Livrat', 'delivered'), ('Status colet: În curs de livrare', 'out_for_delivery'), ('Status: Nelivrat', 'undelivered'), ('Stare: În tranzit', 'in_transit')]:
+            self.assertEqual(mail_status({'text':text}), expected)
+
+    def test_mail_ambiguous(self):
+        from model import mail_status
+        for text in ['Status: nu a fost livrat', 'Livrat?', 'Status: Livrat\nStare: În tranzit', 'Status: Livrat mâine']:
+            self.assertEqual(mail_status({'text':text}), 'unknown')
+
+    def test_terminal_mail(self):
+        for state in ['delivered', 'in_transit']:
+            put(self.rows, '00123456789', 'SAMEDAY', 'imap', state)
+        self.assertEqual(public(self.rows, False)[0]['status'], 'delivered')
+
+    def test_account_priority(self):
+        put(self.rows, '00123456789', 'SAMEDAY', 'imap', 'out_for_delivery')
+        rows = merge(self.rows, {'packages':[self.p]})
+        self.assertEqual(public(rows, True)[0]['status_source'], '17track')
+        self.assertEqual(public(rows, False)[0]['status_source'], 'imap')

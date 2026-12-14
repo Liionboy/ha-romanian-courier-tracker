@@ -48,5 +48,48 @@
         }
       }
     }
+  },
+  "track_package": {
+    "name": "Track via 17TRACK",
+    "fields": {
+      "awb": {
+        "name": "AWB",
+        "required": true,
+        "selector": {
+          "text": {}
+        }
+      },
+      "carrier": {
+        "name": "Courier",
+        "required": true,
+        "selector": {
+          "select": {
+            "options": [
+              "FAN Courier",
+              "SAMEDAY",
+              "Cargus",
+              "GLS",
+              "DPD",
+              "Poșta Română",
+              "DHL",
+              "UPS",
+              "FedEx",
+              "Dragon Star Curier",
+              "Packeta",
+              "InPost",
+              "Cainiao",
+              "YunExpress",
+              "Bookurier",
+              "Other"
+            ]
+          }
+        }
+      }
+    },
+    "description": "Send this AWB and carrier label to the configured 17TRACK account."
+  },
+  "refresh": {
+    "name": "Refresh 17TRACK",
+    "fields": {}
   }
 }
