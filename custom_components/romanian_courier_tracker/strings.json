@@ -2,16 +2,17 @@
   "config": {
     "step": {
       "user": {
-        "description": "Optional: IMAP reads AWBs and explicit status lines. 17TRACK imports all packages. Only track_package sends the number and carrier label. Disabling a source does not delete data.",
+        "description": "Optional IMAP and DPD Romania API. Re-enter password when editing. Explicitly enrolled numbers are checked every 30 minutes until removed.",
         "data": {
           "imap_id": "IMAP account",
           "senders": "Allowed senders (comma-separated addresses)",
-          "track_id": "17TRACK account"
+          "dpd_user": "DPD API username",
+          "dpd_password": "DPD API password"
         }
       }
     },
     "error": {
-      "senders": "Set both IMAP account and full sender addresses."
+      "senders": "Provide IMAP and sender addresses together, and DPD username and password together."
     },
     "abort": {
       "already_configured": "Already configured."
@@ -20,16 +21,17 @@
   "options": {
     "step": {
       "init": {
-        "description": "Optional: IMAP reads AWBs and explicit status lines. 17TRACK imports all packages. Only track_package sends the number and carrier label. Disabling a source does not delete data.",
+        "description": "Optional IMAP and DPD Romania API. Re-enter password when editing. Explicitly enrolled numbers are checked every 30 minutes until removed.",
         "data": {
           "imap_id": "IMAP account",
           "senders": "Allowed senders (comma-separated addresses)",
-          "track_id": "17TRACK account"
+          "dpd_user": "DPD API username",
+          "dpd_password": "DPD API password"
         }
       }
     },
     "error": {
-      "senders": "Set both IMAP account and full sender addresses."
+      "senders": "Provide IMAP and sender addresses together, and DPD username and password together."
     }
   }
 }

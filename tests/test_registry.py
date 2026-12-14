@@ -5,7 +5,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1] / 'custom_components/romanian_courier_tracker'
 sys.path.insert(0, str(ROOT))
-from model import extract, normalize, put, merge, public, CARRIERS
+from model import extract, normalize, put, public, CARRIERS
 
 
 class TestRegistry(unittest.TestCase):
@@ -13,8 +13,6 @@ class TestRegistry(unittest.TestCase):
         self.mail = dict(entry_id='a', sender='Shop <notify@example.org>', subject='SAMEDAY', text='AWB: <b>00123456789</b>')
         self.rows = {}
         put(self.rows, '00123456789', 'SAMEDAY', 'manual')
-        self.p = {'tracking_number': '00123456789', 'status': 'In Transit'}
-
     def parse(self):
         return extract(self.mail, 'a', {'notify@example.org'})
 
@@ -59,31 +57,9 @@ class TestRegistry(unittest.TestCase):
             put(self.rows, '00123456789', 'GLS', 'imap')
 
     def test_dedup(self):
-        rows = merge(self.rows, {'packages': [self.p]})
-        put(rows, *self.parse(), 'imap')
-        self.assertEqual(len(rows), 1)
-        self.assertEqual(public(rows, True)[0], dict(carrier='SAMEDAY', ending='6789', pending=False, source='manual', status='in_transit', status_source='17track'))
-
-    def test_failure(self):
-        rows = merge(self.rows, {'packages': [self.p]})
-        self.assertEqual(public(rows, False)[0]['status'], 'unknown')
-        self.assertEqual(public(merge(rows, {'packages': []}), True)[0]['status'], 'unknown')
-
-    def test_partial(self):
-        for payload in (None, {}, {'packages': [self.p, {}]}, {'packages': [self.p]*2}):
-            with self.assertRaises(ValueError):
-                merge(self.rows, payload)
-            self.assertNotIn('synced', next(iter(self.rows.values())))
-
-    def test_new(self):
-        self.p['status'] = 'Ready to be picked up'
-        rows = merge({}, {'packages': [self.p]})
-        self.assertEqual(public(rows, True)[0]['status'], 'ready_to_be_picked_up')
-        self.assertNotIn('00123456789', str(public(rows, True)))
-
-    def test_unknown(self):
-        self.p['status'] = 'unrecognized'
-        self.assertEqual(public(merge({}, {'packages': [self.p]}), True)[0]['status'], 'unknown')
+        put(self.rows, *self.parse(), 'imap')
+        self.assertEqual(len(self.rows), 1)
+        self.assertNotIn('00123456789', str(public(self.rows, {})))
 
     def test_metadata(self):
         for path in ROOT.rglob('*.json'):
@@ -104,10 +80,33 @@ class TestRegistry(unittest.TestCase):
     def test_terminal_mail(self):
         for state in ['delivered', 'in_transit']:
             put(self.rows, '00123456789', 'SAMEDAY', 'imap', state)
-        self.assertEqual(public(self.rows, False)[0]['status'], 'delivered')
+        self.assertEqual(public(self.rows, {})[0]['status'], 'delivered')
 
-    def test_account_priority(self):
-        put(self.rows, '00123456789', 'SAMEDAY', 'imap', 'out_for_delivery')
-        rows = merge(self.rows, {'packages':[self.p]})
-        self.assertEqual(public(rows, True)[0]['status_source'], '17track')
-        self.assertEqual(public(rows, False)[0]['status_source'], 'imap')
+    def test_direct_is_explicit(self):
+        rows = {}
+        put(rows, '00223344', 'DPD', 'imap', 'in_transit')
+        self.assertFalse(public(rows, {})[0]['direct'])
+        put(rows, '00223344', 'DPD', 'dpd')
+        self.assertEqual(public(rows, {'00223344':'delivered'})[0]['status'], 'delivered')
+        self.assertEqual(public(rows, {})[0]['status'], 'unknown')
+
+    def test_codes(self):
+        from dpd import parse_response
+        for code, expected in [(12,'out_for_delivery'),(-14,'delivered'),(44,'undelivered'),(134,'ready_to_be_picked_up'),(124,'returned'),(1,'in_transit'),(999,'unknown')]:
+            parcel = {'parcelId':'123456', 'operations':[{'operationCode':code}]}
+            self.assertEqual(parse_response({'parcels':[parcel]}, ['123456']), {'123456':expected})
+
+    def test_incomplete(self):
+        from dpd import parse_response
+        good = {'parcelId':'123456', 'operations':[{'operationCode':12}]}
+        for bad in [{'error':{}}, {'operations':[]}, {'operations':[{'operationCode':True}]}]:
+            self.assertEqual(parse_response({'parcels':[good,dict(bad,parcelId='654321')]}, ['123456','654321']), {'123456':'out_for_delivery'})
+        for payload in [None, {}, {'error':{}, 'parcels':[]}, {'parcels':[good,good]}, {'parcels':[{'parcelId':'654321'}]}]:
+            with self.assertRaises(ValueError):
+                parse_response(payload, ['123456'])
+
+    def test_no_intermediary(self):
+        for path in ROOT.rglob('*'):
+            if path.suffix in ('.py','.yaml','.json'):
+                for name in ('17track','seventeentrack'):
+                    self.assertNotIn(name, path.read_text().lower())

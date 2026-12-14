@@ -2,16 +2,17 @@
   "config": {
     "step": {
       "user": {
-        "description": "Opțional: IMAP citește AWB și statusuri explicite. 17TRACK importă toate coletele. Numai acțiunea track_package trimite numărul și numele curierului. Dezactivarea nu șterge datele.",
+        "description": "IMAP și API DPD România sunt opționale. Pentru DPD reintrodu parola la fiecare modificare. AWB-urile selectate explicit se verifică la 30 minute până la eliminare.",
         "data": {
           "imap_id": "Cont IMAP",
           "senders": "Expeditori acceptați (adrese separate prin virgulă)",
-          "track_id": "Cont 17TRACK"
+          "dpd_user": "Utilizator API DPD",
+          "dpd_password": "Parolă API DPD"
         }
       }
     },
     "error": {
-      "senders": "Selectează împreună contul IMAP și adresele complete ale expeditorilor."
+      "senders": "Completează în pereche contul IMAP și expeditorii, respectiv utilizatorul și parola API DPD."
     },
     "abort": {
       "already_configured": "Registrul există deja."
@@ -20,16 +21,17 @@
   "options": {
     "step": {
       "init": {
-        "description": "Opțional: IMAP citește AWB și statusuri explicite. 17TRACK importă toate coletele. Numai acțiunea track_package trimite numărul și numele curierului. Dezactivarea nu șterge datele.",
+        "description": "IMAP și API DPD România sunt opționale. Pentru DPD reintrodu parola la fiecare modificare. AWB-urile selectate explicit se verifică la 30 minute până la eliminare.",
         "data": {
           "imap_id": "Cont IMAP",
           "senders": "Expeditori acceptați (adrese separate prin virgulă)",
-          "track_id": "Cont 17TRACK"
+          "dpd_user": "Utilizator API DPD",
+          "dpd_password": "Parolă API DPD"
         }
       }
     },
     "error": {
-      "senders": "Selectează împreună contul IMAP și adresele complete ale expeditorilor."
+      "senders": "Completează în pereche contul IMAP și expeditorii, respectiv utilizatorul și parola API DPD."
     }
   }
 }

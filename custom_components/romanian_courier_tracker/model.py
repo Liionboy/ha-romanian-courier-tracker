@@ -7,7 +7,7 @@ DOMAIN = 'romanian_courier_tracker'
 CARRIERS = ('FAN Courier', 'SAMEDAY', 'Cargus', 'GLS', 'DPD', 'Poșta Română',
             'DHL', 'UPS', 'FedEx', 'Dragon Star Curier', 'Packeta', 'InPost',
             'Cainiao', 'YunExpress', 'Bookurier', 'Other')
-STATES = ('out_for_delivery', 'unknown', 'not_found', 'in_transit', 'ready_to_be_picked_up',
+STATES = ('created', 'cancelled', 'delayed', 'out_for_delivery', 'unknown', 'not_found', 'in_transit', 'ready_to_be_picked_up',
           'undelivered', 'delivered', 'returned', 'expired', 'alert')
 LABEL = re.compile(r'\bAWB\b\s*(?:(?:nr\.?|numărul|number)\s*)?[:#-]?\s*([a-z0-9-]{6,40})(?![\w-])', re.I | re.ASCII)
 
@@ -51,34 +51,21 @@ def put(rows, number, carrier, source, status='unknown'):
         item['carrier'] = carrier
     if source == 'imap' and status != 'unknown' and item.get('mail') not in ('delivered', 'returned'):
         item['mail'] = status
-    if source == '17track':
-        item.update(status=status, synced=True)
-        item.pop('pending', None)
+    if source == 'dpd':
+        item['direct'] = True
     rows[key] = item
 
 
-def merge(rows, payload):
-    if not isinstance(payload, dict) or not isinstance(payload.get('packages'), list):
-        raise ValueError('Invalid response')
-    result = {k: dict(v, synced=False) if 'synced' in v else v for k, v in rows.items()}
-    seen = set()
-    for p in payload['packages']:
-        if not isinstance(p, dict) or not isinstance(p.get('status'), str):
-            raise ValueError('Invalid package')
-        key = normalize(p.get('tracking_number'))
-        if key in seen:
-            raise ValueError('Ambiguous tracking number')
-        seen.add(key)
-        status = '_'.join(p['status'].lower().split())
-        put(result, key, 'Other', '17track', status if status in STATES else 'unknown')
-    return result
-
-
-def public(rows, healthy):
-    return [{'carrier': v['carrier'], 'ending': k[-4:], 'pending': bool(v.get('pending')), 'source': v['source'],
-             'status': v['status'] if healthy and v.get('synced') else v.get('mail', 'unknown'),
-             'status_source': '17track' if healthy and v.get('synced') else ('imap' if v.get('mail') else 'none')}
-            for k, v in rows.items()]
+def public(rows, current):
+    items = []
+    for number, row in rows.items():
+        direct = row.get('direct')
+        live = number in current
+        status = current.get(number, 'unknown') if direct else row.get('mail', 'unknown')
+        origin = 'dpd' if live else ('imap' if not direct and row.get('mail') else 'none')
+        items.append({'carrier': row['carrier'], 'ending': number[-4:], 'status': status,
+                      'status_source': origin, 'direct': bool(direct), 'source':row['source']})
+    return items
 
 
 # Match complete, labelled status lines only. Never infer delivery from prose.

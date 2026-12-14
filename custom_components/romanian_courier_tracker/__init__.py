@@ -5,10 +5,12 @@ import logging
 import probatio as vol
 from homeassistant.const import Platform
 from homeassistant.exceptions import HomeAssistantError
+from . import dpd
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
-from .model import CARRIERS, DOMAIN, extract, mail_status, merge, normalize, public, put
+from .model import CARRIERS, DOMAIN, extract, mail_status, normalize, public, put
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -19,7 +21,7 @@ class Registry(DataUpdateCoordinator):
         self.store = Store(hass, 1, f'{DOMAIN}.{entry.entry_id}', private=True)
         self.settings = entry.options or entry.data
         self.lock = asyncio.Lock()
-        self.healthy = False
+        self.current = {}
         self.closed = False
         self.data = {}
 
@@ -36,6 +38,7 @@ class Registry(DataUpdateCoordinator):
             try:
                 if carrier is None:
                     rows.pop(normalize(awb), None)
+                    self.current.pop(normalize(awb), None)
                 else:
                     put(rows, awb, carrier, source, status)
             except ValueError as err:
@@ -51,68 +54,38 @@ class Registry(DataUpdateCoordinator):
             except HomeAssistantError:
                 _LOGGER.warning('Skipped conflicting message or full registry')
 
-    async def read_account(self):
-        account = self.settings.get('track_id')
-        if not account:
-            raise HomeAssistantError('Select a 17TRACK account in Configure first')
-        async with asyncio.timeout(30):
-            response = await self.hass.services.async_call(
-                'seventeentrack', 'get_packages', {'config_entry_id': account},
-                blocking=True, return_response=True)
-        return merge(self.data, response)
-
-    async def track(self, awb, carrier):
-        # An explicit user action only; IMAP never calls this path.
+    async def sync(self, now=None, awb=None):
         async with self.lock:
-            if not self.settings.get('track_id') or self.closed:
-                raise HomeAssistantError('Select a 17TRACK account in Configure first')
-            try:
-                number = normalize(awb)
-                rows = await self.read_account()
-                put(rows, number, carrier, 'manual')
-            except Exception:
-                raise HomeAssistantError('Cannot validate number, carrier or 17TRACK account; nothing sent') from None
-            item = rows[number]
-            self.healthy = True
-            if item.get('synced'):
-                await self.commit(rows)
+            if self.closed or not self.settings.get('dpd_user') or not self.settings.get('dpd_password'):
+                raise HomeAssistantError('Configure DPD Romania API credentials first')
+            rows = self.data.copy()
+            if awb is not None:
+                try:
+                    put(rows, awb, 'DPD', 'dpd')
+                except ValueError as err:
+                    raise HomeAssistantError(str(err)) from None
+            numbers = [key for key, row in rows.items() if row.get('direct') and row['carrier'] == 'DPD']
+            if len(numbers) > 10:
+                raise HomeAssistantError('Remove a tracked parcel first (limit 10)')
+            if not numbers:
                 return
-            if item.get('pending'):
-                raise HomeAssistantError('Registration not confirmed. Check 17TRACK before removing and retrying.')
-            # Persist the guard first: no auto-retry after an ambiguous timeout or restart.
-            item['pending'] = True
-            await self.commit(rows)
+            if awb is not None:
+                await self.commit(rows)
             if self.closed:
                 return
             try:
-                async with asyncio.timeout(30):
-                    await self.hass.services.async_call('seventeentrack', 'add_package', {
-                        'config_entry_id': self.settings['track_id'],
-                        'package_tracking_number': number,
-                        'package_friendly_name': carrier,
-                    }, blocking=True)
+                self.current = await dpd.fetch(async_get_clientsession(self.hass), self.settings, numbers)
             except Exception:
-                raise HomeAssistantError('Registration unconfirmed. Check 17TRACK; no automatic retry.') from None
-        await self.sync()
-
-    async def sync(self, now=None):
-        async with self.lock:
-            if self.closed:
-                return
-            try:
-                rows = await self.read_account()
-                self.healthy = True
-                await self.commit(rows)
-            except Exception:
-                self.healthy = False
-                if not self.closed:
-                    self.async_set_updated_data(self.data)
-                    _LOGGER.warning('17TRACK unavailable or invalid response')
-                return False
-            return True
+                self.current = {}
+            if not self.closed:
+                self.async_set_updated_data(rows)
+            if len(self.current) != len(numbers):
+                if now is None:
+                    raise HomeAssistantError('DPD did not confirm every parcel. Check credentials and AWBs. Tracking remains enabled until removal.')
+                _LOGGER.warning('Incomplete DPD update; missing parcels marked unknown')
 
     def packages(self):
-        return public(self.data, self.healthy)
+        return public(self.data, self.current)
 
 
 async def async_setup_entry(hass, entry):
@@ -122,25 +95,24 @@ async def async_setup_entry(hass, entry):
 
     async def handle(call):
         if call.service == 'refresh':
-            if not reg.settings.get('track_id') or not await reg.sync():
-                raise HomeAssistantError('Check the selected 17TRACK account')
-        elif call.service == 'track_package':
-            await reg.track(call.data['awb'], call.data['carrier'])
+            await reg.sync()
+        elif call.service == 'track_dpd':
+            await reg.sync(awb=call.data['awb'])
         else:
             await reg.modify(call.data['awb'], call.data.get('carrier'))
 
-    for action in ('add_package', 'remove_package', 'track_package', 'refresh'):
+    for action in ('add_package', 'remove_package', 'track_dpd', 'refresh'):
         schema = {vol.Required('awb'): str}
         if action == 'refresh':
             schema = {}
-        elif action in ('add_package', 'track_package'):
+        elif action == 'add_package':
             schema[vol.Required('carrier')] = vol.In(CARRIERS)
         hass.services.async_register(DOMAIN, action, handle, schema=vol.Schema(schema))
     if reg.settings.get('imap_id') and reg.settings.get('senders'):
         entry.async_on_unload(hass.bus.async_listen('imap_content', reg.mail))
-    if reg.settings.get('track_id'):
+    if reg.settings.get('dpd_user') and reg.settings.get('dpd_password'):
         entry.async_on_unload(async_track_time_interval(hass, reg.sync, timedelta(minutes=30)))
-        entry.async_create_background_task(hass, reg.sync(), 'initial courier sync')
+        entry.async_create_background_task(hass, reg.sync(now=True), 'initial courier sync')
     return True
 
 
@@ -148,7 +120,7 @@ async def async_unload_entry(hass, entry):
     if not await hass.config_entries.async_unload_platforms(entry, [Platform.SENSOR]):
         return False
     entry.runtime_data.closed = True
-    for action in ('add_package', 'remove_package', 'track_package', 'refresh'):
+    for action in ('add_package', 'remove_package', 'track_dpd', 'refresh'):
         hass.services.async_remove(DOMAIN, action)
     async with entry.runtime_data.lock:
         return True

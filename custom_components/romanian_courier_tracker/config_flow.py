@@ -1,4 +1,4 @@
-"""Select existing Home Assistant accounts. No credentials stored here."""
+"""Optional direct DPD credentials and IMAP account."""
 from email.utils import parseaddr
 import probatio as vol
 from homeassistant import config_entries
@@ -11,11 +11,14 @@ def schema():
     return vol.Schema({
         vol.Optional('imap_id'): selector.ConfigEntrySelector({'integration': 'imap'}),
         vol.Optional('senders'): str,
-        vol.Optional('track_id'): selector.ConfigEntrySelector({'integration': 'seventeentrack'}),
+        vol.Optional('dpd_user'): str,
+        vol.Optional('dpd_password'): selector.TextSelector({'type':'password'}),
     })
 
 
 def valid(data):
+    if bool(data.get('dpd_user')) != bool(data.get('dpd_password')):
+        return False
     senders = data.get('senders', '').strip()
     if not data.get('imap_id'):
         return not senders
@@ -45,5 +48,5 @@ class Options(config_entries.OptionsFlowWithReload):
         if user_input is not None and valid(user_input):
             return self.async_create_entry(data=user_input)
         return self.async_show_form(step_id='init', data_schema=self.add_suggested_values_to_schema(
-            schema(), self.config_entry.options if user_input is None else user_input),
+            schema(), {k: v for k, v in (self.config_entry.options if user_input is None else user_input).items() if k != 'dpd_password'}),
             errors={} if user_input is None else {'base': 'senders'})
